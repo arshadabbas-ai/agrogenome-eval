@@ -1,0 +1,51 @@
+name: BioEval Studio Frontend Tests
+
+on:
+  push:
+    paths:
+      - "web/**"
+      - "docs/bioeval_pilot_results_v01.md"
+      - "docs/bioeval_scoring_v01.md"
+      - "data/benchmarks/bioeval_v01/**"
+      - ".github/workflows/frontend-tests.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - "docs/bioeval_pilot_results_v01.md"
+      - "docs/bioeval_scoring_v01.md"
+      - "data/benchmarks/bioeval_v01/**"
+      - ".github/workflows/frontend-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Studio validation on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install locked frontend dependencies
+        run: npm ci
+      - name: Validate data, license notices, TypeScript, and production build
+        run: npm run build
+      - name: Run frontend unit and integrity tests
+        run: npm test
+      - name: Install test browser
+        run: npx playwright install --with-deps chromium
+      - name: Run responsive, clipboard, keyboard, and accessibility checks
+        run: npm run test:browser
+        env:
+          STUDIO_BROWSER_CHANNEL: bundled

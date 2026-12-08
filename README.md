@@ -41,6 +41,10 @@ annotated CDS extraction and protein translation validation, transcript-aware
 substitution analysis, and the BioEval v0.1 benchmark and scoring engine.
 The public web platform remains a development objective.
 
+A local BioEval Studio v0.1 frontend presents the public benchmark and audited
+pilot aggregates with scientific limitations. See the [web application guide](web/README.md)
+for installation, tests and local preview commands.
+
 ### Genetic Variant Classifier
 
 - Single-nucleotide substitutions in complete CDS records

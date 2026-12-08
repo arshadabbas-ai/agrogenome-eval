@@ -1,0 +1,437 @@
+import { chromium, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { spawn } from "node:child_process";
+
+const base = "http://127.0.0.1:4173";
+const output = resolve(
+  process.env.STUDIO_SCREENSHOT_DIR ??
+    "../tmp/bioeval_studio_final_qa_v01/browser",
+);
+const data = JSON.parse(
+  await readFile("src/data/public-data.v01.json", "utf8"),
+);
+const routes = [
+  ["overview", "Overview", "Evaluation overview"],
+  ["results", "BioEval Results", "Results, with their denominators"],
+  ["benchmark", "Benchmark Explorer", "Explore the public benchmark"],
+  ["methodology", "Methodology", "Trace the evidence"],
+  ["about", "About the Project", "About AgroGenome-Eval"],
+];
+await mkdir(output, { recursive: true });
+let server;
+let browser;
+const scans = [];
+const contrastPairs = [];
+const completed = [];
+async function ready() {
+  try {
+    return (await fetch(base)).ok;
+  } catch {
+    return false;
+  }
+}
+function contrast(foreground, background) {
+  function luminance(hex) {
+    const value = hex.trim().replace("#", "");
+    const expanded =
+      value.length === 3
+        ? [...value].map((character) => character + character).join("")
+        : value;
+    if (!/^[0-9a-f]{6}$/i.test(expanded))
+      throw new Error(`Unsupported color token ${hex}`);
+    const values = expanded
+      .match(/../g)
+      .map((channel) => parseInt(channel, 16) / 255);
+    const linear = values.map((value) =>
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+    );
+    return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+  }
+  const first = luminance(foreground),
+    second = luminance(background);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+async function saveReport() {
+  await writeFile(
+    resolve(output, "browser-results.json"),
+    JSON.stringify({ scans, contrastPairs, completed }, null, 2) + "\n",
+  );
+}
+async function audit(page, width, theme, route) {
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  scans.push({
+    width,
+    theme,
+    route,
+    violations: result.violations,
+    incomplete: result.incomplete.map((rule) => ({
+      id: rule.id,
+      targets: rule.nodes.map((node) => node.target),
+    })),
+  });
+  await saveReport();
+  expect(
+    result.violations.map((rule) => ({
+      id: rule.id,
+      targets: rule.nodes.map((node) => node.target),
+    })),
+    `${width}px ${theme} ${route} accessibility`,
+  ).toEqual([]);
+}
+try {
+  if (!(await ready())) {
+    server = spawn(
+      process.execPath,
+      [
+        "node_modules/vite/bin/vite.js",
+        "preview",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "4173",
+        "--strictPort",
+      ],
+      { windowsHide: true, stdio: "ignore" },
+    );
+    for (let attempt = 0; attempt < 60 && !(await ready()); attempt++)
+      await new Promise((done) => setTimeout(done, 250));
+    if (!(await ready()))
+      throw new Error(
+        "Production preview did not become ready. Run npm run build first.",
+      );
+  }
+  const channel = process.env.STUDIO_BROWSER_CHANNEL ?? "chrome";
+  browser = await chromium.launch(
+    channel === "bundled" ? { headless: true } : { channel, headless: true },
+  );
+  for (const viewport of [
+    { name: "desktop", width: 1440, height: 1100 },
+    { name: "tablet", width: 768, height: 1024 },
+    { name: "mobile", width: 390, height: 844 },
+  ]) {
+    const context = await browser.newContext({
+      viewport,
+      colorScheme: "light",
+      hasTouch: viewport.width === 390,
+      isMobile: viewport.width === 390,
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+    const page = await context.newPage();
+    const errors = [],
+      externalRequests = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("request", (request) => {
+      if (!request.url().startsWith(base) && /^https?:/.test(request.url()))
+        externalRequests.push(request.url());
+    });
+    await page.goto(base);
+    const overflow = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+    async function navigate(label, heading) {
+      const link = page
+        .getByRole("navigation")
+        .getByRole("link", { name: label, exact: true });
+      if (viewport.width === 390) await link.tap();
+      else await link.click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+      await page.evaluate(() => document.fonts.ready);
+    }
+    for (const theme of ["light", "dark"]) {
+      if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+        await page
+          .getByRole("button", {
+            name:
+              theme === "dark"
+                ? "Switch to dark theme"
+                : "Switch to light theme",
+          })
+          .click();
+      for (const [route, label, heading] of routes) {
+        await navigate(label, heading);
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect(
+          page.getByRole("heading", { name: "Keep the evidence in context" }),
+        ).toBeVisible();
+        expect(
+          await overflow(),
+          `${viewport.width}px ${theme} ${route} overflow`,
+        ).toBe(false);
+        expect(await page.locator("body").innerText()).not.toMatch(
+          /\u00c3|\u00c2|\ufffd/,
+        );
+        await audit(page, viewport.width, theme, route);
+        if (theme === "light" || route === "overview")
+          await page.screenshot({
+            path: resolve(output, `${viewport.name}-${route}-${theme}.png`),
+            fullPage: true,
+          });
+        if (route === "overview") {
+          const tokens = await page.evaluate(() => {
+            const style = getComputedStyle(document.documentElement);
+            return Object.fromEntries(
+              [
+                "text",
+                "muted",
+                "surface",
+                "bg",
+                "green",
+                "green-soft",
+                "notice-text",
+                "notice",
+              ].map((token) => [token, style.getPropertyValue("--" + token)]),
+            );
+          });
+          for (const [foreground, background] of [
+            ["text", "surface"],
+            ["text", "bg"],
+            ["muted", "surface"],
+            ["muted", "bg"],
+            ["green", "surface"],
+            ["green", "green-soft"],
+            ["notice-text", "notice"],
+          ]) {
+            const ratio = contrast(tokens[foreground], tokens[background]);
+            contrastPairs.push({
+              width: viewport.width,
+              theme,
+              foreground,
+              background,
+              ratio,
+            });
+            expect(
+              ratio,
+              `${theme} ${foreground} on ${background} normal-text contrast`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+          await expect(
+            page.getByRole("img", {
+              name: "Schema-valid: 2 of 14. Invalid: 12 of 14.",
+            }),
+          ).toBeVisible();
+          const syntaxControl = page.getByRole("button", {
+            name: "JSON syntax",
+            exact: true,
+          });
+          await syntaxControl.focus();
+          await syntaxControl.press("Enter");
+          await expect(
+            page.getByRole("img", {
+              name: "Valid JSON syntax: 5 of 14. Invalid JSON syntax: 9 of 14.",
+            }),
+          ).toBeVisible();
+          await page.getByRole("button", { name: /Enumeration/ }).click();
+          await expect(
+            page.getByText(/Three valid JSON objects used UTR labels/),
+          ).toBeVisible();
+          await page
+            .getByRole("combobox", { name: "Measure", exact: true })
+            .selectOption("invalid");
+          await expect(
+            page.getByRole("img", { name: "Missense: 2 invalid out of 2" }),
+          ).toBeVisible();
+          // Returning to overview later remounts the default chart controls.
+        }
+        if (route === "results") {
+          const region = page.getByRole("region", {
+            name: "Scoring denominators table",
+          });
+          await region.focus();
+          expect(
+            await region.evaluate((element) =>
+              parseFloat(getComputedStyle(element).outlineWidth),
+            ),
+          ).toBeGreaterThanOrEqual(2);
+          if (viewport.width === 390) {
+            await region.press("ArrowRight");
+            await expect
+              .poll(() => region.evaluate((element) => element.scrollLeft))
+              .toBeGreaterThan(0);
+          }
+          await expect(region.getByRole("table")).toContainText(
+            "200 / 2 valid",
+          );
+          await expect(region.getByRole("table")).toContainText(
+            "200 / 14 selected",
+          );
+        }
+        if (route === "benchmark") {
+          await page
+            .getByRole("combobox", { name: "Species", exact: true })
+            .selectOption("Zea mays");
+          await page
+            .getByRole("combobox", { name: "Category", exact: true })
+            .selectOption("MISSENSE");
+          await page
+            .getByRole("combobox", { name: "Partition", exact: true })
+            .selectOption("evaluation");
+          await expect(page.getByRole("status")).toHaveText(
+            "4 of 120 public tasks",
+          );
+          const tableRegion = page.getByRole("region", {
+            name: "Public benchmark table",
+          });
+          if (viewport.width === 390) {
+            await tableRegion.focus();
+            await tableRegion.press("ArrowRight");
+            await expect
+              .poll(() => tableRegion.evaluate((element) => element.scrollLeft))
+              .toBeGreaterThan(0);
+          }
+          const inspect = page
+            .getByRole("button", { name: /Inspect BE01-/ })
+            .first();
+          const id = await inspect.innerText();
+          const original = data.benchmark.tasks.find(
+            (task) => task.id === id,
+          ).question;
+          await inspect.click();
+          const dialog = page.getByRole("dialog");
+          await expect(dialog).toBeVisible();
+          await expect(
+            dialog.getByRole("button", { name: "Close task" }),
+          ).toBeFocused();
+          await expect(
+            dialog.getByText("Public benchmark gold metadata"),
+          ).toBeVisible();
+          for (const key of [
+            "Shift+Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+            "Tab",
+          ]) {
+            await page.keyboard.press(key);
+            expect(
+              await dialog.evaluate((element) =>
+                element.contains(document.activeElement),
+              ),
+              `Dialog focus escaped after ${key}`,
+            ).toBe(true);
+          }
+          const copyQuestion = dialog.getByRole("button", {
+            name: "Copy Original Question",
+          });
+          await copyQuestion.focus();
+          await copyQuestion.press("Enter");
+          await expect(dialog.getByRole("status")).toHaveText(
+            "Original question copied.",
+          );
+          expect(
+            await page.evaluate(() => navigator.clipboard.readText()),
+          ).toBe(original);
+          const bounds = await dialog.boundingBox();
+          expect(bounds.width).toBeLessThanOrEqual(viewport.width);
+          expect(bounds.height).toBeLessThanOrEqual(viewport.height * 0.85 + 2);
+          if (viewport.width === 390) {
+            const question = dialog.getByRole("region", {
+              name: "Original question text",
+            });
+            await question.focus();
+            await question.press("PageDown");
+            await expect
+              .poll(() => question.evaluate((element) => element.scrollTop))
+              .toBeGreaterThan(0);
+          }
+          await audit(page, viewport.width, theme, "task-dialog");
+          await dialog
+            .getByRole("region", { name: "Original question text" })
+            .evaluate((element) => {
+              element.scrollTop = 0;
+            });
+          await dialog.getByRole("button", { name: "Close task" }).focus();
+          await page.screenshot({
+            path: resolve(output, `${viewport.name}-dialog-${theme}.png`),
+            fullPage: false,
+          });
+          await page.keyboard.press("Escape");
+          await expect(dialog).not.toBeVisible();
+          await expect(inspect).toBeFocused();
+          await page.getByRole("searchbox").fill("no-such-task");
+          await expect(page.getByText(/No matching tasks/)).toBeVisible();
+          await page.getByRole("button", { name: "Reset filters" }).click();
+          await expect(page.getByRole("status")).toHaveText(
+            "120 of 120 public tasks",
+          );
+          await page.getByRole("button", { name: "Next", exact: true }).click();
+          await expect(page.getByText("Page 2 of 12")).toBeVisible();
+          await page
+            .getByRole("combobox", { name: "Category", exact: true })
+            .selectOption("MISSENSE");
+          await expect(page.getByText("Page 1 of 3")).toBeVisible();
+        }
+        if (route === "methodology") {
+          await expect(
+            page.getByText(/Run these frontend commands/),
+          ).toContainText("web/ directory");
+          const commands = await page.locator("pre code").innerText();
+          await page.getByRole("button", { name: "Copy Commands" }).click();
+          await expect(page.getByRole("status")).toHaveText(
+            "Frontend commands copied.",
+          );
+          // Windows' native text clipboard uses CRLF for multiline commands.
+          const copiedCommands = await page.evaluate(() =>
+            navigator.clipboard.readText(),
+          );
+          expect(copiedCommands.replace(/\r\n/g, "\n")).toBe(
+            commands.replace(/\r\n/g, "\n"),
+          );
+        }
+      }
+    }
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const resultsLink = page
+      .getByRole("navigation")
+      .getByRole("link", { name: "BioEval Results" });
+    await resultsLink.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Results, with their denominators",
+    );
+    await page.getByRole("link", { name: "Skip to content" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("main")).toBeFocused();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download public data" }).click(),
+    ]);
+    expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual(
+      data,
+    );
+    expect(
+      externalRequests,
+      "Application initiated external network requests",
+    ).toEqual([]);
+    expect(errors, "Browser JavaScript errors").toEqual([]);
+    completed.push({
+      width: viewport.width,
+      routes: 5,
+      themes: 2,
+      keyboard: "PASS",
+      touch: viewport.width === 390 ? "PASS" : "not applicable",
+      clipboard: "exact original strings",
+      downloads: "public snapshot only",
+      externalRequests: 0,
+      pageErrors: 0,
+    });
+    await saveReport();
+    await context.close();
+    console.log(
+      `${viewport.name} ${viewport.width}px: five pages, both themes, exact clipboard, filters, focus containment/restoration, table scrolling and accessibility PASS`,
+    );
+  }
+  console.log(
+    `${scans.length} axe scans, ${contrastPairs.length} normal-text contrast pairs, and three complete browser flows passed.`,
+  );
+} finally {
+  await browser?.close();
+  server?.kill();
+}
