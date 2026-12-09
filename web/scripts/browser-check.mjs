@@ -46,6 +46,7 @@ let browser;
 const scans = [];
 const contrastPairs = [];
 const completed = [];
+const navigationChecks = [];
 async function ready() {
   try {
     return (await fetch(base)).ok;
@@ -77,7 +78,7 @@ function contrast(foreground, background) {
 async function saveReport() {
   await writeFile(
     resolve(output, "browser-results.json"),
-    JSON.stringify({ scans, contrastPairs, completed }, null, 2) + "\n",
+    JSON.stringify({ scans, contrastPairs, completed, navigationChecks }, null, 2) + "\n",
   );
 }
 async function audit(page, width, theme, route) {
@@ -102,6 +103,57 @@ async function audit(page, width, theme, route) {
     })),
     `${width}px ${theme} ${route} accessibility`,
   ).toEqual([]);
+}
+async function auditNavigationTransition(page, width, theme, mode, motion) {
+  const overview = page.locator('nav a[href="#overview"]');
+  const results = page.locator('nav a[href="#results"]');
+  await overview.click();
+  await expect(overview).toHaveAttribute("aria-current", "page");
+  if (mode === "keyboard") await page.mouse.move(0, 0);
+  await page.evaluate(() => {
+    const nav = document.querySelector("nav");
+    // Establish a settled starting state, without a timing-dependent sleep.
+    getComputedStyle(nav.querySelector('[aria-current="page"]')).backgroundColor;
+    nav.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
+    window.navigationTransition = new Promise((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!nav.querySelector('a[href="#results"][aria-current="page"]')) return;
+        observer.disconnect();
+        // Hold the real transition's first frame. Otherwise axe's injection
+        // overhead can miss a brief low-contrast frame on faster machines.
+        getComputedStyle(nav.querySelector('a[href="#overview"]')).backgroundColor;
+        nav.getAnimations({ subtree: true }).forEach((animation) => {
+          animation.pause();
+          animation.currentTime = 0;
+        });
+        resolve([...nav.querySelectorAll("a")].map((link) => {
+          const style = getComputedStyle(link);
+          return { href: link.hash, color: style.color, background: style.backgroundColor,
+            transition: style.transition, duration: style.transitionDuration };
+        }));
+      });
+      observer.observe(nav, { attributes: true, subtree: true, attributeFilter: ["aria-current"] });
+    });
+  });
+  if (mode === "keyboard") {
+    await results.focus();
+    await results.press("Enter");
+  } else if (mode === "touch") await results.tap();
+  else await results.click();
+  await expect(results).toHaveAttribute("aria-current", "page");
+  const colors = await page.evaluate(() => window.navigationTransition);
+  if (motion === "reduce")
+    for (const link of colors)
+      expect(link.duration.split(",").every((duration) => parseFloat(duration) === 0),
+        "Reduced motion disables navigation transitions").toBe(true);
+  const label = `navigation-${mode}-${motion}`;
+  navigationChecks.push({ width, theme, mode, motion, colors });
+  await audit(page, width, theme, `${label}-immediate`);
+  await page.evaluate(() => {
+    document.querySelector("nav").getAnimations({ subtree: true })
+      .forEach((animation) => animation.finish());
+  });
+  await audit(page, width, theme, `${label}-settled`);
 }
 try {
   if (!(await ready())) {
@@ -214,6 +266,12 @@ try {
                 : "Switch to light theme",
           })
           .click();
+      for (const motion of ["no-preference", "reduce"]) {
+        await page.emulateMedia({ reducedMotion: motion });
+        for (const mode of [viewport.width === 390 ? "touch" : "mouse", "keyboard"])
+          await auditNavigationTransition(page, viewport.width, theme, mode, motion);
+      }
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       for (const [route, label, heading, boundary] of routes) {
         await navigate(label, heading);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -596,7 +654,7 @@ try {
     );
   }
   console.log(
-    `${scans.length} axe scans, ${contrastPairs.length} normal-text contrast pairs, and three complete browser flows passed.`,
+    `${scans.length} axe scans, ${contrastPairs.length} normal-text contrast pairs, ${navigationChecks.length} immediate/settled navigation checks, and three complete browser flows passed.`,
   );
 } finally {
   await browser?.close();
