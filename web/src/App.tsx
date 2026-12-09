@@ -477,6 +477,31 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const page = pages.find((item) => item.id === active)!;
   const lab = active === "genomelab";
+  const navigationRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let disposed = false;
+    function keepSelectedVisible() {
+      if (disposed) return;
+      const navigation = navigationRef.current;
+      const link = navigation?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!navigation || !link || navigation.scrollWidth <= navigation.clientWidth) return;
+      const container = navigation.getBoundingClientRect();
+      const selected = link.getBoundingClientRect();
+      // Scroll only the mobile navigation, including after font loading or
+      // resizing. Routine navigation needs no animation or document scrolling.
+      if (selected.right > container.right)
+        navigation.scrollLeft += selected.right - container.right + 12;
+      else if (selected.left < container.left)
+        navigation.scrollLeft -= container.left - selected.left + 12;
+    }
+    keepSelectedVisible();
+    void document.fonts?.ready.then(keepSelectedVisible);
+    window.addEventListener("resize", keepSelectedVisible);
+    return () => {
+      disposed = true;
+      window.removeEventListener("resize", keepSelectedVisible);
+    };
+  }, [active]);
   useEffect(() => {
     const navigate = () => {
       setActive(currentPage());
@@ -531,8 +556,8 @@ export default function App() {
             BioEval<span className="brand-studio">STUDIO</span>
           </span>
         </a>
-        <span className="sidebar-label">RESEARCH WORKSPACE</span>
-        <nav aria-label="Main navigation">
+        <span className="sidebar-label">AGROGENOME-EVAL / RESEARCH</span>
+        <nav aria-label="Main navigation" ref={navigationRef}>
           {pages.map((item) => (
             <a
               href={`#${item.id}`}
@@ -580,7 +605,7 @@ export default function App() {
             </button>
           </div>
         </header>
-        <main id="main" tabIndex={-1} ref={mainRef}>
+        <main id="main" tabIndex={-1} ref={mainRef} data-page={active}>
           <div className="page-heading">
             <div>
               <p className="eyebrow">
@@ -588,7 +613,11 @@ export default function App() {
                   ? "GenomeLab · Local Python engine"
                   : active === "benchmark"
                     ? "120 tasks · 2 reference transcripts"
-                    : "GPT-6 High · 14-task development pilot"}
+                    : active === "methodology"
+                      ? "Research protocol · Sources & scoring"
+                      : active === "about"
+                        ? "AgroGenome-Eval · Research software"
+                        : "GPT-6 High · 14-task development pilot"}
               </p>
               <h1>{page.title}</h1>
               <p>
