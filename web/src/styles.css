@@ -1420,3 +1420,502 @@ table,
     max-height: 36dvh;
   }
 }
+
+/* GenomeLab: interactive local DNA analysis. Reuses panel, metric and table
+   patterns; adds input, status and sequence-display styles. */
+.genomelab h2,
+.genomelab h3 {
+  text-wrap: balance;
+}
+.genomelab p {
+  text-wrap: pretty;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+.analysis-form .panel-heading {
+  flex-wrap: wrap;
+}
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--muted);
+  min-height: 40px;
+}
+.connection-online svg {
+  color: var(--green);
+}
+.connection-offline svg {
+  color: var(--danger);
+}
+.connection .text-button {
+  margin-left: 4px;
+  min-height: 32px;
+}
+.connection-help {
+  background: var(--notice);
+  border: 1px solid var(--notice-line);
+  color: var(--notice-text);
+  border-radius: 7px;
+  padding: 11px 14px;
+  font-size: 0.875rem;
+  margin: -8px 0 20px;
+}
+.connection-help code {
+  overflow-wrap: anywhere;
+}
+.mode-switch {
+  border: 0;
+  margin: 0 0 20px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.mode-switch legend {
+  float: left;
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin-right: 12px;
+  padding: 0;
+}
+.mode-switch label {
+  position: relative;
+  display: inline-flex;
+}
+.mode-switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.mode-switch span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  font-size: 0.875rem;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.mode-switch input:checked + span {
+  background: var(--green-soft);
+  border-color: var(--green-line);
+  color: var(--text);
+  font-weight: 600;
+}
+.mode-switch input:focus-visible + span {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.mode-switch:disabled span {
+  opacity: 0.55;
+  cursor: default;
+}
+.field-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.field-label {
+  font-weight: 650;
+  font-size: 0.9375rem;
+}
+.field-help {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 6px 0 12px;
+  max-width: 78ch;
+}
+.sequence-input {
+  display: block;
+  width: 100%;
+  min-height: 7.5rem;
+  resize: vertical;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 1rem;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.sequence-input::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
+}
+.sequence-input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.sequence-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.sequence-input[readonly] {
+  background: var(--soft);
+}
+.field-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin-top: 8px;
+}
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--danger);
+  font-size: 0.875rem;
+  margin-top: 10px;
+}
+.field-error svg {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+.primary-button,
+.form-actions .secondary-button,
+.file-card .secondary-button,
+.export-actions .secondary-button {
+  min-height: 40px;
+  padding: 0 16px;
+}
+.primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 6px;
+  background: var(--green);
+  color: var(--on-green);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  min-width: 9.5rem;
+  transition: transform 0.12s ease;
+}
+.primary-button:hover:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(1.08);
+}
+.primary-button:active:not(:disabled):not([aria-disabled="true"]),
+.form-actions .secondary-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.primary-button:disabled,
+.primary-button[aria-disabled="true"] {
+  opacity: 0.75;
+  cursor: progress;
+}
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--green-line);
+  background: var(--green-soft);
+  border-radius: 6px;
+}
+.file-card > svg {
+  color: var(--green);
+  flex-shrink: 0;
+}
+.file-card > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.file-card strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.file-card span {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.spin {
+  animation: genomelab-spin 0.9s linear infinite;
+}
+@keyframes genomelab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.empty-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 44px 24px;
+  color: var(--muted);
+}
+.empty-panel > svg {
+  color: var(--green);
+}
+.empty-panel h2 {
+  color: var(--text);
+}
+.empty-panel p {
+  max-width: 60ch;
+  font-size: 0.9375rem;
+}
+.loading-panel {
+  animation: genomelab-reveal 0.2s ease 0.2s both;
+}
+@keyframes genomelab-reveal {
+  from {
+    opacity: 0;
+  }
+}
+.error-panel {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+.error-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--danger);
+  margin-bottom: 10px;
+}
+.error-heading h2 {
+  color: var(--text);
+}
+.error-panel > p:not(.footnote) {
+  font-size: 0.9375rem;
+  max-width: 85ch;
+}
+.genomelab-metrics .metric > strong {
+  font-variant-numeric: tabular-nums;
+}
+.genomelab-metrics .text-metric > strong {
+  font-size: 1.5rem;
+  line-height: 1.3;
+  margin: 18px 0 14px;
+  overflow-wrap: anywhere;
+}
+.stale-note {
+  margin-bottom: 20px;
+}
+.fasta-header h2 {
+  margin-bottom: 10px;
+}
+.preserve-space {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.genomelab .experiment-details dd {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.composition-table {
+  font-variant-numeric: tabular-nums;
+}
+.composition-table .numeric {
+  text-align: right;
+  white-space: nowrap;
+}
+.composition-table th[scope="row"] {
+  white-space: nowrap;
+}
+.composition-table .bar-column {
+  width: 38%;
+}
+.composition-table tfoot th,
+.composition-table tfoot td {
+  font-weight: 600;
+  border-bottom: 0;
+}
+.base-A {
+  --nt: var(--green);
+}
+.base-T {
+  --nt: var(--amber);
+}
+.base-G {
+  --nt: var(--purple);
+}
+.base-C {
+  --nt: var(--blue);
+}
+.base-key {
+  display: inline-block;
+  width: 1.9em;
+  margin-right: 8px;
+  padding-left: 7px;
+  border-left: 4px solid var(--nt);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-weight: 700;
+}
+.base-fill {
+  display: block;
+  height: 100%;
+  background: var(--nt);
+  border-radius: 3px;
+}
+.minor-heading {
+  font-size: 0.875rem;
+  margin: 22px 0 8px;
+}
+.engine-limitations {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.engine-limitations li + li {
+  margin-top: 5px;
+}
+.export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+.export-actions .copy-control {
+  margin: 0;
+}
+.sequence-block {
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+.sequence-block:last-child {
+  padding-bottom: 0;
+}
+.sequence-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+}
+.sequence-heading p {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.sequence-heading .copy-control {
+  margin: 0;
+  justify-content: flex-end;
+}
+.orientation {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.sequence-text {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  max-height: 17rem;
+  font-size: 0.875rem;
+  line-height: 1.75;
+  white-space: pre;
+}
+.sequence-text:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.run-locally {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px;
+  margin-top: 34px;
+}
+.run-locally p {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.run-locally pre {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .run-locally {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+@media (max-width: 620px) {
+  .primary-button,
+  .form-actions .secondary-button,
+  .file-card .secondary-button,
+  .export-actions .secondary-button,
+  .mode-switch span,
+  .genomelab .copy-control .secondary-button {
+    min-height: 44px;
+  }
+  .form-actions > button {
+    flex: 1 1 auto;
+  }
+  .mode-switch legend {
+    float: none;
+    width: 100%;
+    margin-bottom: 6px;
+  }
+  .mode-switch label {
+    flex: 1 1 auto;
+  }
+  .mode-switch span {
+    width: 100%;
+    justify-content: center;
+  }
+  .file-card {
+    flex-wrap: wrap;
+  }
+  .sequence-heading .copy-control {
+    align-items: flex-start;
+  }
+  .composition-table .bar-column {
+    width: 24%;
+  }
+  .composition-table td,
+  .composition-table th {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+@media (pointer: coarse) {
+  .shortcut-hint {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  .loading-panel {
+    animation: none;
+  }
+  .primary-button:active:not(:disabled),
+  .form-actions .secondary-button:active:not(:disabled) {
+    transform: none;
+  }
+}

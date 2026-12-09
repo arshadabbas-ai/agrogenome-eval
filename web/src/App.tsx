@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   ChartNoAxesCombined,
+  Dna,
   Download,
   ExternalLink,
   FlaskConical,
@@ -29,6 +30,9 @@ import {
 } from "./components/Charts";
 import BenchmarkExplorer from "./components/BenchmarkExplorer";
 import CopyButton from "./components/CopyButton";
+
+// Loaded only when the GenomeLab route opens; other pages never fetch it.
+const GenomeLab = lazy(() => import("./components/GenomeLab"));
 
 const pages = [
   {
@@ -60,6 +64,12 @@ const pages = [
     label: "About the Project",
     title: "About AgroGenome-Eval",
     icon: Info,
+  },
+  {
+    id: "genomelab",
+    label: "GenomeLab",
+    title: "Interactive DNA Sequence Analysis",
+    icon: Dna,
   },
 ];
 function currentPage() {
@@ -313,8 +323,9 @@ function Methodology() {
         <p className="panel-copy">
           This dashboard uses a static public data snapshot. Its aggregate
           results derive from the published summary. Benchmark questions and
-          reference categories derive from the public benchmark. A live Python
-          API or model service is not connected.
+          reference categories derive from the public benchmark. These views
+          connect to no live Python API or model service; only the GenomeLab
+          page calls the local Python API, and only on request.
         </p>
         <div className="source-list">
           {data.provenance.sources.map((source) => (
@@ -465,6 +476,7 @@ export default function App() {
   const [theme, setTheme] = useState(initialTheme);
   const mainRef = useRef<HTMLElement>(null);
   const page = pages.find((item) => item.id === active)!;
+  const lab = active === "genomelab";
   useEffect(() => {
     const navigate = () => {
       setActive(currentPage());
@@ -552,7 +564,9 @@ export default function App() {
             <strong>{page.label}</strong>
           </span>
           <div className="topbar-actions">
-            <span className="snapshot-label">Public snapshot · v0.1</span>
+            <span className="snapshot-label">
+              {lab ? "Local engine · loopback only" : "Public snapshot · v0.1"}
+            </span>
             <button
               className="icon-button"
               aria-label={
@@ -570,13 +584,17 @@ export default function App() {
           <div className="page-heading">
             <div>
               <p className="eyebrow">
-                {active === "benchmark"
-                  ? "120 tasks · 2 reference transcripts"
-                  : "GPT-6 High · 14-task development pilot"}
+                {lab
+                  ? "GenomeLab · Local Python engine"
+                  : active === "benchmark"
+                    ? "120 tasks · 2 reference transcripts"
+                    : "GPT-6 High · 14-task development pilot"}
               </p>
               <h1>{page.title}</h1>
               <p>
-                {active === "overview"
+                {lab
+                  ? "Analyze one unambiguous DNA sequence or single-record FASTA file with the AgroGenome-Eval Python engine running on this computer."
+                  : active === "overview"
                   ? "Inspect response formats, scientific grades and coverage in the audited pilot."
                   : active === "benchmark"
                     ? "Browse the published questions, source context and category coverage."
@@ -587,36 +605,66 @@ export default function App() {
                         : "Explore format compliance and scientific grades with explicit denominators."}
               </p>
             </div>
-            <button
-              className="secondary-button download-button"
-              onClick={downloadData}
-            >
-              <Download size={17} aria-hidden="true" />
-              Download public data
-            </button>
+            {!lab && (
+              <button
+                className="secondary-button download-button"
+                onClick={downloadData}
+              >
+                <Download size={17} aria-hidden="true" />
+                Download public data
+              </button>
+            )}
           </div>
           <div className="interpretation-note">
             <Info size={18} aria-hidden="true" />
-            <p>
-              <strong>Interpret with care.</strong> Strict accuracy includes
-              schema compliance. Twelve invalid responses were not
-              comprehensively graded for biological correctness.
-            </p>
+            {lab ? (
+              <p>
+                <strong>Descriptive facts only.</strong> Length, composition and
+                complements do not identify species, gene function, expression,
+                drought tolerance, yield or phenotype.
+              </p>
+            ) : (
+              <p>
+                <strong>Interpret with care.</strong> Strict accuracy includes
+                schema compliance. Twelve invalid responses were not
+                comprehensively graded for biological correctness.
+              </p>
+            )}
           </div>
           {active === "overview" && <Overview />}
           {active === "results" && <Results />}
           {active === "benchmark" && <BenchmarkExplorer />}
           {active === "methodology" && <Methodology />}
           {active === "about" && <About />}
-          <Limitations />
+          {lab ? (
+            <Suspense
+              fallback={
+                <p className="panel" role="status">
+                  Loading GenomeLab…
+                </p>
+              }
+            >
+              <GenomeLab />
+            </Suspense>
+          ) : (
+            <Limitations />
+          )}
           <footer>
-            <span>BioEval Studio v0.1 · Public research snapshot</span>
+            <span>
+              {lab
+                ? "GenomeLab · Local analysis with the AgroGenome-Eval Python engine"
+                : "BioEval Studio v0.1 · Public research snapshot"}
+            </span>
             <a
-              href={docs("docs/bioeval_pilot_results_v01.md")}
+              href={docs(
+                lab
+                  ? "src/agrogenome_eval/sequence_analysis.py"
+                  : "docs/bioeval_pilot_results_v01.md",
+              )}
               target="_blank"
               rel="noreferrer"
             >
-              Source and limitations
+              {lab ? "Scientific engine source" : "Source and limitations"}
               <ExternalLink size={13} aria-hidden="true" />
             </a>
           </footer>

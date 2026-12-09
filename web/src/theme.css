@@ -17,6 +17,11 @@
   --notice: #f7f3e9;
   --notice-line: #e4dbc4;
   --notice-text: #625537;
+  --blue: #2f6fa8;
+  --on-green: #ffffff;
+  --danger: #a8322a;
+  --danger-soft: #fbefed;
+  --danger-line: #e7c3be;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -37,4 +42,9 @@
   --notice: #343126;
   --notice-line: #5b5136;
   --notice-text: #ded0ab;
+  --blue: #86b5e6;
+  --on-green: #0f2a24;
+  --danger: #f2a49c;
+  --danger-soft: #3a2524;
+  --danger-line: #6e3f3a;
 }

@@ -12,6 +12,7 @@
     "data:sync": "node scripts/sync-public-data.mjs",
     "data:check": "node scripts/sync-public-data.mjs --check",
     "test:browser": "node scripts/browser-check.mjs",
+    "test:genomelab-live": "node scripts/genomelab-live-check.mjs",
     "typecheck": "tsc --noEmit",
     "licenses:check": "node scripts/check-licenses.mjs --check",
     "licenses:sync": "node scripts/check-licenses.mjs"
