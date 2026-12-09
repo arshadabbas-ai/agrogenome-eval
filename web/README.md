@@ -1,3 +1,13 @@
+# Deployment configuration update (Milestone 10B)
+
+`npm run dev` preserves the existing loopback API by default. `npm run build`
+requires an explicit approved HTTPS `VITE_GENOMELAB_API_URL` and emits Cloudflare
+Pages `_headers` restricted to that origin. Do not deploy reserved `.example` test
+addresses. See [the production guide](../docs/production-readiness.md) for current
+instructions, required settings, privacy limits and release gates. Earlier local-only
+instructions below describe development behavior. Backend production settings
+are not Vite variables and are never bundled into the frontend.
+
 # BioEval Studio v0.1
 
 BioEval Studio is a local frontend for AgroGenome-Eval's public plant-genomics

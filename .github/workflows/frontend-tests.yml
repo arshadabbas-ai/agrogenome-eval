@@ -41,6 +41,9 @@ jobs:
         run: npm ci
       - name: Validate data, license notices, TypeScript, and production build
         run: npm run build
+        env:
+          # Reserved fixture for the production bundle; never a deployment target.
+          VITE_GENOMELAB_API_URL: https://api.genomelab.example
       - name: Run frontend unit and integrity tests
         run: npm test
       - name: Install test browser
@@ -49,3 +52,4 @@ jobs:
         run: npm run test:browser
         env:
           STUDIO_BROWSER_CHANNEL: bundled
+          VITE_GENOMELAB_API_URL: https://api.genomelab.example

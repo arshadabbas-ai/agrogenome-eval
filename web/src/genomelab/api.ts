@@ -1,13 +1,16 @@
 /**
- * Local GenomeLab API client.
+ * GenomeLab API client with explicit deployment configuration.
  *
  * The Python engine (src/agrogenome_eval/sequence_analysis.py, exposed by
  * src/agrogenome_eval/api.py) is the only source of scientific results. This
- * module transports input to the loopback API, bounds request size, and checks
+ * module transports input to the configured API, bounds request size, and checks
  * that responses match the documented schema. It performs no DNA analysis.
  */
 
-export const API_BASE = "http://127.0.0.1:8000";
+import { resolveApiBase } from "./config";
+export const API_BASE = resolveApiBase(import.meta.env.VITE_GENOMELAB_API_URL, import.meta.env.PROD);
+export const API_IS_LOCAL = API_BASE.startsWith("http://");
+export const API_LABEL = API_IS_LOCAL ? "Local API" : "GenomeLab API";
 export const MAX_BODY_BYTES = 1024 * 1024;
 export const ANALYSIS_TIMEOUT_MS = 30_000;
 export const HEALTH_TIMEOUT_MS = 4_000;
@@ -170,11 +173,9 @@ function combineSignals(signal: AbortSignal | undefined, timeoutMs: number) {
   };
 }
 
-const unreachableMessage =
-  "The local GenomeLab API could not be reached at " +
-  `${API_BASE}. Start it from the repository root with ` +
-  "“python -m agrogenome_eval.api”, then open the Studio through " +
-  "“npm run dev” (http://127.0.0.1:5173), the browser origin the API accepts.";
+const unreachableMessage = API_IS_LOCAL
+  ? `The local GenomeLab API could not be reached at ${API_BASE}. Start it with python -m agrogenome_eval.api, then open npm run dev at http://127.0.0.1:5173.`
+  : `GenomeLab could not be reached at ${API_BASE}. Try again later; other Studio pages remain available.`;
 
 async function request(
   path: string,
@@ -199,7 +200,7 @@ async function request(
     if (combined.timedOut())
       throw new GenomeLabError(
         "timeout",
-        `The local API did not respond within ${Math.round(timeoutMs / 1000)} seconds. Check that it is running, then try again.`,
+        `The ${API_LABEL} did not respond within ${Math.round(timeoutMs / 1000)} seconds. Check that it is running, then try again.`,
       );
     if (error instanceof GenomeLabError) throw error;
     throw new GenomeLabError("unreachable", unreachableMessage);
@@ -229,7 +230,7 @@ export async function checkHealth(signal?: AbortSignal) {
   )
     throw new GenomeLabError(
       "malformed",
-      "A service answered on port 8000, but not with the GenomeLab 1.0 health response.",
+      "The service did not return the GenomeLab 1.0 health response.",
     );
   return { apiVersion: "1.0" as const };
 }
@@ -240,9 +241,13 @@ const errorGuidance: Record<string, string> = {
   invalid_fasta:
     "Provide exactly one record: a header line starting with “>” and an identifier, followed by A/C/G/T sequence lines, in UTF-8 text.",
   body_too_large: "Reduce the input to at most 1 MiB, including the request envelope.",
-  forbidden_origin:
-    "Open the Studio through “npm run dev” at http://127.0.0.1:5173; the API rejects other browser origins.",
-  invalid_host: "Use the API at http://127.0.0.1:8000.",
+  forbidden_origin: API_IS_LOCAL ?
+    "Open the Studio through “npm run dev” at http://127.0.0.1:5173; the API rejects other browser origins." : "This Studio origin is not approved by the API operator.",
+  invalid_host: `Use the configured API at ${API_BASE}.`,
+  rate_limited: "The request budget is exhausted. Wait before trying again.",
+  busy: "The analysis service is busy. Try again shortly.",
+  request_timeout: "The upload deadline was exceeded.",
+  analysis_timeout: "The analysis response deadline was exceeded.",
   unsupported_media_type: "The request format was not accepted by the API.",
   invalid_request: "The request did not match the documented schema.",
   internal_error: "The engine could not complete this analysis.",
@@ -282,7 +287,7 @@ export function preflight(input: AnalysisInput) {
     if (dnaRequestBytes(input.sequence) > MAX_BODY_BYTES)
       throw new GenomeLabError(
         "too_large",
-        `This request would be ${exactBytes(dnaRequestBytes(input.sequence))}. The local API accepts at most ${exactBytes(MAX_BODY_BYTES)} (1 MiB) per request; shorten the sequence.`,
+        `This request would be ${exactBytes(dnaRequestBytes(input.sequence))}. The ${API_IS_LOCAL ? "local API" : "API"} accepts at most ${exactBytes(MAX_BODY_BYTES)} (1 MiB) per request; shorten the sequence.`,
       );
     return;
   }
@@ -294,7 +299,7 @@ export function preflight(input: AnalysisInput) {
   if (input.bytes.byteLength > MAX_BODY_BYTES)
     throw new GenomeLabError(
       "too_large",
-      `This FASTA input is ${exactBytes(input.bytes.byteLength)}. The local API accepts at most ${exactBytes(MAX_BODY_BYTES)} (1 MiB) per request.`,
+      `This FASTA input is ${exactBytes(input.bytes.byteLength)}. The ${API_IS_LOCAL ? "local API" : "API"} accepts at most ${exactBytes(MAX_BODY_BYTES)} (1 MiB) per request.`,
     );
 }
 

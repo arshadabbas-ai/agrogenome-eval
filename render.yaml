@@ -1,0 +1,19 @@
+# Review-only evaluation configuration. Applying a Blueprint creates resources.
+services:
+  - type: web
+    name: agrogenome-api
+    runtime: python
+    plan: free
+    autoDeployTrigger: 'off'
+    buildCommand: python -m pip install ".[api]"
+    startCommand: python -m agrogenome_eval.serve
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: GENOMELAB_ENV
+        value: production
+      - key: GENOMELAB_ORIGINS
+        sync: false
+      - key: GENOMELAB_HOSTS
+        sync: false
+      - key: GENOMELAB_FORWARDED_ALLOW_IPS
+        value: ''
