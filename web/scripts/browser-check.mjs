@@ -28,7 +28,9 @@ const routes = [
 ];
 // GenomeLab's local API is mocked here so CI needs no Python service. The
 // fixture is the documented FastAPI serialization for AAGC.
-const apiBase = "http://127.0.0.1:8000";
+const apiBase = process.env.VITE_GENOMELAB_API_URL ?? "http://127.0.0.1:8000";
+const apiLabel = apiBase.startsWith("http://") ? "Local API" : "GenomeLab API";
+const retryLabel = `Check ${apiBase.startsWith("http://") ? "local API" : "GenomeLab API"} connection again`;
 const limitationsFixture = [
   "Unambiguous A/C/G/T DNA only; exactly one record for FASTA.",
   "Descriptive sequence facts only; no species, phenotype, function, or clinical inference.",
@@ -492,7 +494,7 @@ try {
         }
         if (route === "genomelab") {
           await expect(
-            page.getByText("Local API connected · v1.0"),
+            page.getByText(`${apiLabel} connected · v1.0`),
           ).toBeVisible();
           await expect(
             page.getByText(/Strict accuracy includes/),
@@ -575,16 +577,16 @@ try {
           // Offline API: the page reports it and stays usable.
           apiDown = true;
           await page
-            .getByRole("button", { name: "Check local API connection again" })
+            .getByRole("button", { name: retryLabel })
             .click();
-          await expect(page.getByText("Local API unavailable")).toBeVisible();
+          await expect(page.getByText(`${apiLabel} unavailable`)).toBeVisible();
           await audit(page, viewport.width, theme, "genomelab-offline");
           apiDown = false;
           await page
-            .getByRole("button", { name: "Check local API connection again" })
+            .getByRole("button", { name: retryLabel })
             .click();
           await expect(
-            page.getByText("Local API connected · v1.0"),
+            page.getByText(`${apiLabel} connected · v1.0`),
           ).toBeVisible();
         }
         if (route === "methodology") {

@@ -1,3 +1,25 @@
+# GenomeLab API
+
+The existing 1.0 request/success envelopes and validated scientific engine are unchanged.
+Milestone 10B adds explicit production configuration, bounded transport/analysis work,
+rate limits and deployment preparation. Start with [production-readiness.md](production-readiness.md)
+for current configuration, security limitations and deployment gates. The supported launcher is
+`python -m agrogenome_eval.serve`; `python -m agrogenome_eval.api` remains supported for local development.
+
+New operational errors retain `{ "error": { "code": string, "message": string } }`:
+408 `request_timeout`, 429 `rate_limited` (Retry-After: 60), 503 `busy`
+(Retry-After: 1), 504 `analysis_timeout`. Infrastructure-level rejections may
+use provider/server error pages; clients continue treating them as generic failures.
+Production disables public `/docs` and `/openapi.json`; development retains the raw schema.
+The development `/docs` route is present, but the strict API CSP blocks its CDN-backed
+Swagger UI assets; use `/openapi.json` until a separately reviewed documentation-UI solution.
+
+The following Milestone 09 record describes the original local-only adapter and
+its validation. Its statements about missing controls are historical, superseded
+by the production guide; the scientific validation and versioned envelopes remain applicable.
+
+---
+
 # GenomeLab API: local development prototype
 
 This adapter calls the unchanged `analyze_sequence` and `analyze_fasta` functions.

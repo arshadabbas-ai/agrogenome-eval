@@ -1,3 +1,4 @@
+import { API_IS_LOCAL } from "./genomelab/api";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
@@ -325,7 +326,7 @@ function Methodology() {
           results derive from the published summary. Benchmark questions and
           reference categories derive from the public benchmark. These views
           connect to no live Python API or model service; only the GenomeLab
-          page calls the local Python API, and only on request.
+          page sends sequence input to the configured Python API, and only on request.
         </p>
         <div className="source-list">
           {data.provenance.sources.map((source) => (
@@ -590,7 +591,7 @@ export default function App() {
           </span>
           <div className="topbar-actions">
             <span className="snapshot-label">
-              {lab ? "Local engine · loopback only" : "Public snapshot · v0.1"}
+              {lab ? (API_IS_LOCAL ? "Local engine · loopback only" : "Hosted Python engine · HTTPS") : "Public snapshot · v0.1"}
             </span>
             <button
               className="icon-button"
@@ -610,7 +611,7 @@ export default function App() {
             <div>
               <p className="eyebrow">
                 {lab
-                  ? "GenomeLab · Local Python engine"
+                  ? (API_IS_LOCAL ? "GenomeLab · Local Python engine" : "GenomeLab · Hosted Python engine")
                   : active === "benchmark"
                     ? "120 tasks · 2 reference transcripts"
                     : active === "methodology"
@@ -622,7 +623,7 @@ export default function App() {
               <h1>{page.title}</h1>
               <p>
                 {lab
-                  ? "Analyze one unambiguous DNA sequence or single-record FASTA file with the AgroGenome-Eval Python engine running on this computer."
+                  ? (API_IS_LOCAL ? "Analyze one unambiguous DNA sequence or single-record FASTA file with the AgroGenome-Eval Python engine running on this computer." : "Analyze one unambiguous DNA sequence or single-record FASTA file using the hosted Python API. Submitted input leaves your device; use public or synthetic sequences only.")
                   : active === "overview"
                   ? "Inspect response formats, scientific grades and coverage in the audited pilot."
                   : active === "benchmark"
@@ -681,7 +682,7 @@ export default function App() {
           <footer>
             <span>
               {lab
-                ? "GenomeLab · Local analysis with the AgroGenome-Eval Python engine"
+                ? "GenomeLab · Analysis with the AgroGenome-Eval Python engine"
                 : "BioEval Studio v0.1 · Public research snapshot"}
             </span>
             <a

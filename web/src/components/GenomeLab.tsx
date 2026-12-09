@@ -14,6 +14,9 @@ import {
   X,
 } from "lucide-react";
 import {
+  API_BASE,
+  API_IS_LOCAL,
+  API_LABEL,
   GenomeLabError,
   MAX_BODY_BYTES,
   NUCLEOTIDES,
@@ -296,7 +299,7 @@ function Results({
           <p className="eyebrow">02 / Inspect the result</p>
           <h2><CircleCheck size={20} aria-hidden="true" /> Analysis complete</h2>
         </div>
-        <span className="result-source">Returned by the local Python engine</span>
+        <span className="result-source">Returned by the Python engine</span>
       </div>
       {stale && (
         <div className="interpretation-note stale-note" role="note">
@@ -412,8 +415,9 @@ function Scope() {
       "Input is read 5′→3′ by convention. The complement keeps input order (3′→5′); the reverse complement is 5′→3′.",
     ],
     [
-      "Local processing",
-      "The API is a local development service on this computer (127.0.0.1:8000), not a hosted or public service. Input is sent to it only when you select Analyze, is not saved in browser storage or the address bar, and is discarded when you leave this page.",
+      API_IS_LOCAL ? "Local processing" : "Hosted processing",
+      API_IS_LOCAL ? "The API is a local development service on this computer (127.0.0.1:8000), not a hosted or public service. Input is sent to it only when you select Analyze, is not saved in browser storage or the address bar, and is discarded when you leave this page." :
+        `Input is sent over HTTPS to ${API_BASE} only when you select Analyze. The hosting provider processes the request. Do not submit private or sensitive sequences. The application does not log sequence content or persist results; browser input is discarded when you leave this page. FASTA uses temporary server files with ordinary deletion, not secure erasure.`,
     ],
     [
       "Size limit",
@@ -440,7 +444,7 @@ function Scope() {
           </li>
         ))}
       </ul>
-      <div className="run-locally">
+      {API_IS_LOCAL && <div className="run-locally">
         <div>
           <h3>Start the local API</h3>
           <p>PowerShell, from the repository root.</p>
@@ -468,7 +472,7 @@ function Scope() {
             <code>{STUDIO_COMMANDS}</code>
           </pre>
         </div>
-      </div>
+      </div>}
     </section>
   );
 }
@@ -577,7 +581,7 @@ export default function GenomeLab() {
     controllerRef.current = controller;
     const submitted = signature;
     setStatus({ phase: "loading" });
-    setAnnouncement("Analyzing with the local Python engine…");
+    setAnnouncement("Analyzing with the Python engine…");
     try {
       const outcome = await analyze(input, controller.signal);
       if (controllerRef.current !== controller) return;
@@ -600,7 +604,8 @@ export default function GenomeLab() {
         setAnnouncement("Analysis cancelled.");
         return;
       }
-      if (error.kind === "unreachable" || error.kind === "timeout")
+      if (error.kind === "unreachable" || error.kind === "timeout" ||
+          (!API_IS_LOCAL && (error.kind === "malformed" || [502, 503, 504].includes(error.status ?? 0))))
         setHealth("offline");
       setAnnouncement("");
       setStatus({
@@ -650,7 +655,7 @@ export default function GenomeLab() {
     setFieldError(null);
     if (selected.size > MAX_BODY_BYTES) {
       setFieldError(
-        `“${selected.name}” is ${exactBytes(selected.size)}. The local API accepts at most ${exactBytes(MAX_BODY_BYTES)} (1 MiB) per request.`,
+        `“${selected.name}” is ${exactBytes(selected.size)}. The ${API_IS_LOCAL ? "local API" : "API"} accepts at most ${exactBytes(MAX_BODY_BYTES)} (1 MiB) per request.`,
       );
       fileButtonRef.current?.focus();
       return;
@@ -711,23 +716,23 @@ export default function GenomeLab() {
             )}
             <span aria-live="polite">
               {health === "online"
-                ? "Local API connected · v1.0"
+                ? `${API_LABEL} connected · v1.0`
                 : health === "offline"
-                  ? "Local API unavailable"
-                  : "Checking local API…"}
+                  ? `${API_LABEL} unavailable`
+                  : `Checking ${API_LABEL}…`}
             </span>
             {health !== "checking" && (
               <button
                 className="text-button"
                 onClick={runHealthCheck}
-                aria-label="Check local API connection again"
+                aria-label={`Check ${API_IS_LOCAL ? "local API" : "GenomeLab API"} connection again`}
               >
                 Check Again
               </button>
             )}
           </div>
         </div>
-        {health === "offline" && (
+        {health === "offline" && API_IS_LOCAL && (
           <p className="connection-help">
             Start the API with <code>python -m agrogenome_eval.api</code> and
             open the Studio via <code>npm run dev</code> at{" "}
@@ -735,6 +740,7 @@ export default function GenomeLab() {
             without it.
           </p>
         )}
+        {health === "offline" && !API_IS_LOCAL && <p className="connection-help">The hosted API may be starting or temporarily unavailable. Startup can take about a minute on Render Free. Wait, then select Check Again. Sequence analysis is never retried automatically; select Analyze yourself to resend input. Other Studio pages remain available.</p>}
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -930,7 +936,7 @@ export default function GenomeLab() {
             <p>
               Paste a DNA sequence or one FASTA record, then select Analyze.
               Length, nucleotide counts, GC percentage, complement and reverse
-              complement come from the Python engine on this computer.
+              complement come from the configured Python engine.
             </p>
           </section>
         )}
@@ -939,8 +945,8 @@ export default function GenomeLab() {
             <LoaderCircle size={26} className="spin" aria-hidden="true" />
             <h2 id="loading-title">Analyzing…</h2>
             <p>
-              Waiting for the local Python engine. Cancel or Clear stops the
-              request; no partial result is shown.
+              Waiting for the Python engine. Cancel or Clear stops waiting for the
+              response; server work may continue. No partial result is shown.
             </p>
           </section>
         )}
@@ -959,8 +965,8 @@ export default function GenomeLab() {
                   : status.error.kind === "malformed"
                     ? "Unexpected API response"
                     : status.error.kind === "timeout"
-                      ? "The local API timed out"
-                      : "Could not reach the local API"}
+                      ? `The ${API_LABEL} timed out`
+                      : `Could not reach the ${API_LABEL}`}
               </h2>
             </div>
             <p>{status.error.message}</p>
