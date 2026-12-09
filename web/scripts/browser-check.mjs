@@ -12,13 +12,34 @@ const output = resolve(
 const data = JSON.parse(
   await readFile("src/data/public-data.v01.json", "utf8"),
 );
+const evidenceHeading = "Keep the evidence in context";
 const routes = [
-  ["overview", "Overview", "Evaluation overview"],
-  ["results", "BioEval Results", "Results, with their denominators"],
-  ["benchmark", "Benchmark Explorer", "Explore the public benchmark"],
-  ["methodology", "Methodology", "Trace the evidence"],
-  ["about", "About the Project", "About AgroGenome-Eval"],
+  ["overview", "Overview", "Evaluation overview", evidenceHeading],
+  ["results", "BioEval Results", "Results, with their denominators", evidenceHeading],
+  ["benchmark", "Benchmark Explorer", "Explore the public benchmark", evidenceHeading],
+  ["methodology", "Methodology", "Trace the evidence", evidenceHeading],
+  ["about", "About the Project", "About AgroGenome-Eval", evidenceHeading],
+  [
+    "genomelab",
+    "GenomeLab",
+    "Interactive DNA Sequence Analysis",
+    "Limitations & reproducibility",
+  ],
 ];
+// GenomeLab's local API is mocked here so CI needs no Python service. The
+// fixture is the documented FastAPI serialization for AAGC.
+const apiBase = "http://127.0.0.1:8000";
+const limitationsFixture = [
+  "Unambiguous A/C/G/T DNA only; exactly one record for FASTA.",
+  "Descriptive sequence facts only; no species, phenotype, function, or clinical inference.",
+  "Complement retains input order (3-prime to 5-prime); reverse complement is 5-prime to 3-prime.",
+];
+const aagcFixture =
+  '{"api_schema_version":"1.0","input_mode":"dna","engine_version":"0.1.0","scientific_limitations":' +
+  JSON.stringify(limitationsFixture) +
+  ',"result":{"sequence":"AAGC","length":4,"nucleotide_counts":{"A":2,"T":0,"G":1,"C":1},"gc_percentage":50.0,"complement":"TTCG","reverse_complement":"GCTT"}}';
+const invalidDnaFixture =
+  '{"error":{"code":"invalid_dna","message":"DNA must be nonempty A/C/G/T only, without whitespace."}}';
 await mkdir(output, { recursive: true });
 let server;
 let browser;
@@ -120,13 +141,53 @@ try {
       isMobile: viewport.width === 390,
       permissions: ["clipboard-read", "clipboard-write"],
     });
+    let apiDown = false;
+    let currentRoute = "overview";
+    let analyzeArmed = false;
+    const cors = {
+      "Access-Control-Allow-Origin": base,
+      "Access-Control-Allow-Methods": "GET, POST",
+      "Access-Control-Allow-Headers": "Content-Type",
+      Vary: "Origin",
+    };
+    await context.route(`${apiBase}/**`, async (route) => {
+      const request = route.request();
+      if (request.method() === "OPTIONS")
+        return route.fulfill({ status: 204, headers: cors });
+      if (apiDown) return route.abort("connectionrefused");
+      const path = new URL(request.url()).pathname;
+      const json = (status, body) =>
+        route.fulfill({
+          status,
+          headers: { ...cors, "Content-Type": "application/json" },
+          body,
+        });
+      if (path === "/api/v1/health")
+        return json(200, '{"status":"ok","api_version":"1.0"}');
+      if (path === "/api/v1/genomelab/analyze-dna") {
+        const { sequence } = JSON.parse(request.postData() ?? "{}");
+        return sequence.toUpperCase() === "AAGC"
+          ? json(200, aagcFixture)
+          : json(422, invalidDnaFixture);
+      }
+      return json(404, '{"error":{"code":"http_error","message":"Not found."}}');
+    });
     const page = await context.newPage();
     const errors = [],
-      externalRequests = [];
+      externalRequests = [],
+      misplacedApiRequests = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("request", (request) => {
-      if (!request.url().startsWith(base) && /^https?:/.test(request.url()))
-        externalRequests.push(request.url());
+      const url = request.url();
+      if (url.startsWith(apiBase)) {
+        if (currentRoute !== "genomelab")
+          misplacedApiRequests.push(`${currentRoute}: ${url}`);
+        if (request.method() === "POST" && !analyzeArmed)
+          misplacedApiRequests.push(`POST before Analyze: ${url}`);
+        return;
+      }
+      if (!url.startsWith(base) && /^https?:/.test(url))
+        externalRequests.push(url);
     });
     await page.goto(base);
     const overflow = () =>
@@ -134,6 +195,7 @@ try {
         () => document.documentElement.scrollWidth > window.innerWidth,
       );
     async function navigate(label, heading) {
+      currentRoute = routes.find(([, name]) => name === label)[0];
       const link = page
         .getByRole("navigation")
         .getByRole("link", { name: label, exact: true });
@@ -152,11 +214,11 @@ try {
                 : "Switch to light theme",
           })
           .click();
-      for (const [route, label, heading] of routes) {
+      for (const [route, label, heading, boundary] of routes) {
         await navigate(label, heading);
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await expect(
-          page.getByRole("heading", { name: "Keep the evidence in context" }),
+          page.getByRole("heading", { name: boundary }),
         ).toBeVisible();
         expect(
           await overflow(),
@@ -367,6 +429,102 @@ try {
             .selectOption("MISSENSE");
           await expect(page.getByText("Page 1 of 3")).toBeVisible();
         }
+        if (route === "genomelab") {
+          await expect(
+            page.getByText("Local API connected · v1.0"),
+          ).toBeVisible();
+          await expect(
+            page.getByText(/Strict accuracy includes/),
+          ).toHaveCount(0);
+          const input = page.getByRole("textbox", { name: "DNA sequence" });
+          const analyzeButton = page.getByRole("button", {
+            name: "Analyze",
+            exact: true,
+          });
+          if (viewport.width === 390) {
+            for (const control of [
+              analyzeButton,
+              page.getByRole("button", { name: "Clear", exact: true }),
+            ]) {
+              const box = await control.boundingBox();
+              expect(box.height, "GenomeLab touch target").toBeGreaterThanOrEqual(44);
+            }
+          }
+          // Invalid input: accessible error, no result.
+          await input.fill("ACGN");
+          analyzeArmed = true;
+          if (viewport.width === 390) await analyzeButton.tap();
+          else await analyzeButton.click();
+          const alert = page.getByRole("alert");
+          await expect(alert).toContainText("The engine rejected this input");
+          await expect(alert).toContainText("invalid_dna");
+          await expect(page.getByTestId("genomelab-results")).toHaveCount(0);
+          await expect(input).toHaveAttribute("aria-invalid", "true");
+          await audit(page, viewport.width, theme, "genomelab-error");
+          // Valid input submitted from the keyboard.
+          await input.fill("aagc");
+          await input.focus();
+          await page.keyboard.press("Control+Enter");
+          const results = page.getByTestId("genomelab-results");
+          await expect(results).toBeVisible();
+          await expect(results.locator(".metric.highlight > strong")).toHaveText(
+            "50.00%",
+          );
+          await expect(
+            results.getByRole("region", { name: "Reverse complement, 5′→3′" }),
+          ).toContainText("GCTT");
+          analyzeArmed = false;
+          expect(
+            await overflow(),
+            `${viewport.width}px ${theme} genomelab results overflow`,
+          ).toBe(false);
+          await audit(page, viewport.width, theme, "genomelab-results");
+          await page.screenshot({
+            path: resolve(output, `${viewport.name}-genomelab-results-${theme}.png`),
+            fullPage: true,
+          });
+          await page
+            .getByRole("button", { name: "Copy Reverse Complement" })
+            .click();
+          expect(
+            await page.evaluate(() => navigator.clipboard.readText()),
+          ).toBe("GCTT");
+          const [labDownload] = await Promise.all([
+            page.waitForEvent("download"),
+            page.getByRole("button", { name: "Export JSON" }).click(),
+          ]);
+          const exported = await readFile(await labDownload.path(), "utf8");
+          expect(exported).toContain(aagcFixture);
+          expect(JSON.parse(exported).api_response).toEqual(
+            JSON.parse(aagcFixture),
+          );
+          // Clear resets input and results; nothing persists in storage or URL.
+          await page.getByRole("button", { name: "Clear", exact: true }).click();
+          await expect(input).toHaveValue("");
+          await expect(
+            page.getByRole("heading", { name: "No analysis yet" }),
+          ).toBeVisible();
+          expect(page.url()).not.toMatch(/aagc/i);
+          expect(
+            await page.evaluate(() =>
+              JSON.stringify({ ...localStorage, ...sessionStorage }),
+            ),
+          ).not.toMatch(/aagc/i);
+          // Offline API: the page reports it and stays usable.
+          apiDown = true;
+          await page
+            .getByRole("button", { name: "Check local API connection again" })
+            .click();
+          await expect(page.getByText("Local API unavailable")).toBeVisible();
+          await audit(page, viewport.width, theme, "genomelab-offline");
+          apiDown = false;
+          await page
+            .getByRole("button", { name: "Check local API connection again" })
+            .click();
+          await expect(
+            page.getByText("Local API connected · v1.0"),
+          ).toBeVisible();
+        }
         if (route === "methodology") {
           await expect(
             page.getByText(/Run these frontend commands/),
@@ -410,10 +568,15 @@ try {
       externalRequests,
       "Application initiated external network requests",
     ).toEqual([]);
+    expect(
+      misplacedApiRequests,
+      "Local API requests outside GenomeLab or before Analyze",
+    ).toEqual([]);
     expect(errors, "Browser JavaScript errors").toEqual([]);
     completed.push({
       width: viewport.width,
-      routes: 5,
+      routes: routes.length,
+      genomelab: "mocked API: success, rejection, offline, copy, export",
       themes: 2,
       keyboard: "PASS",
       touch: viewport.width === 390 ? "PASS" : "not applicable",
@@ -425,7 +588,7 @@ try {
     await saveReport();
     await context.close();
     console.log(
-      `${viewport.name} ${viewport.width}px: five pages, both themes, exact clipboard, filters, focus containment/restoration, table scrolling and accessibility PASS`,
+      `${viewport.name} ${viewport.width}px: six pages (GenomeLab with mocked API), both themes, exact clipboard, filters, focus containment/restoration, table scrolling and accessibility PASS`,
     );
   }
   console.log(
