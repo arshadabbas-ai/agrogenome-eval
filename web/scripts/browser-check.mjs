@@ -228,6 +228,9 @@ try {
           /\u00c3|\u00c2|\ufffd/,
         );
         await audit(page, viewport.width, theme, route);
+        // Normalize scroll before full-page screenshots so offscreen fixed
+        // controls are not painted at the previous document scroll offset.
+        await page.evaluate(() => window.scrollTo(0, 0));
         if (theme === "light" || route === "overview")
           await page.screenshot({
             path: resolve(output, `${viewport.name}-${route}-${theme}.png`),
@@ -479,6 +482,7 @@ try {
             `${viewport.width}px ${theme} genomelab results overflow`,
           ).toBe(false);
           await audit(page, viewport.width, theme, "genomelab-results");
+          await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({
             path: resolve(output, `${viewport.name}-genomelab-results-${theme}.png`),
             fullPage: true,

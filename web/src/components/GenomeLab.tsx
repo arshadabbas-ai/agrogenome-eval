@@ -106,6 +106,10 @@ function SequenceBlock({
       >
         <code>{formatted}</code>
       </pre>
+      <p className="sequence-meta tabular">
+        {integer(value.length)} nt · {truncated ? "Preview" : "Complete sequence"}
+        <span>Copy preserves the full contiguous string</span>
+      </p>
       {truncated && (
         <p className="footnote">
           Showing positions 1–{integer(SEQUENCE_PREVIEW_LIMIT)} of{" "}
@@ -121,7 +125,7 @@ function Composition({ outcome }: { outcome: AnalysisOutcome }) {
   const { result } = outcome.envelope;
   return (
     <section
-      className="panel"
+      className="panel composition-panel"
       aria-labelledby="composition-title"
       data-testid="composition"
     >
@@ -130,6 +134,15 @@ function Composition({ outcome }: { outcome: AnalysisOutcome }) {
           <h2 id="composition-title">Nucleotide composition</h2>
           <p>Counts returned by the Python engine</p>
         </div>
+      </div>
+      <div className="composition-strip" aria-hidden="true">
+        {NUCLEOTIDES.map((base) => (
+          <span
+            key={base}
+            className={`base-fill base-${base}`}
+            style={{ width: `${(result.nucleotide_counts[base] / result.length) * 100}%` }}
+          />
+        ))}
       </div>
       <div className="table-scroll">
         <table className="composition-table">
@@ -212,7 +225,7 @@ function Provenance({ outcome }: { outcome: AnalysisOutcome }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return (
-    <section className="panel" aria-labelledby="provenance-title">
+    <section className="panel provenance-panel" aria-labelledby="provenance-title">
       <div className="panel-heading">
         <div>
           <h2 id="provenance-title">Provenance &amp; export</h2>
@@ -241,27 +254,29 @@ function Provenance({ outcome }: { outcome: AnalysisOutcome }) {
           </dd>
         </div>
       </dl>
-      <h3 className="minor-heading">Limitations reported by the engine</h3>
-      <ul className="engine-limitations">
-        {envelope.scientific_limitations.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-      <div className="export-actions">
-        <button className="secondary-button" onClick={download}>
-          <FileDown size={16} aria-hidden="true" />
-          Export JSON
-        </button>
-        <CopyButton
-          text={exported}
-          label="Copy JSON"
-          successMessage="Analysis JSON copied."
-        />
+      <div className="provenance-notes">
+        <h3 className="minor-heading">Limitations reported by the engine</h3>
+        <ul className="engine-limitations">
+          {envelope.scientific_limitations.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+        <div className="export-actions">
+          <button className="secondary-button" onClick={download}>
+            <FileDown size={16} aria-hidden="true" />
+            Export JSON
+          </button>
+          <CopyButton
+            text={exported}
+            label="Copy JSON"
+            successMessage="Analysis JSON copied."
+          />
+        </div>
+        <p className="footnote">
+          The export embeds the unmodified API response, including the
+          full-precision GC value, with the endpoint and time received.
+        </p>
       </div>
-      <p className="footnote">
-        The export embeds the unmodified API response, including the
-        full-precision GC value, with the endpoint and time received.
-      </p>
     </section>
   );
 }
@@ -276,6 +291,13 @@ function Results({
   const { result, input_mode: mode } = outcome.envelope;
   return (
     <div className="genomelab-results" data-testid="genomelab-results">
+      <div className="result-heading">
+        <div>
+          <p className="eyebrow">02 / Inspect the result</p>
+          <h2><CircleCheck size={20} aria-hidden="true" /> Analysis complete</h2>
+        </div>
+        <span className="result-source">Returned by the local Python engine</span>
+      </div>
       {stale && (
         <div className="interpretation-note stale-note" role="note">
           <RefreshCw size={18} aria-hidden="true" />
@@ -332,45 +354,45 @@ function Results({
           </dl>
         </section>
       )}
-      <div className="chart-grid">
+      <div className="lab-output-grid">
         <Composition outcome={outcome} />
-        <Provenance outcome={outcome} />
-      </div>
-      <section className="panel" aria-labelledby="sequences-title">
-        <div className="panel-heading">
-          <div>
-            <h2 id="sequences-title">Sequences</h2>
-            <p>
-              Lines of 60 in groups of 10, numbered along each displayed
-              string. Copy buttons copy the contiguous sequence.
-            </p>
+        <section className="panel sequences-panel" aria-labelledby="sequences-title">
+          <div className="panel-heading">
+            <div>
+              <h2 id="sequences-title">Sequences</h2>
+              <p>
+                Lines of 60 in groups of 10, numbered along each displayed
+                string. Copy buttons copy the contiguous sequence.
+              </p>
+            </div>
           </div>
-        </div>
-        <SequenceBlock
-          id="normalized"
-          title="Normalized sequence"
-          orientation="5′→3′"
-          explanation="Uppercase input as analyzed, read 5′ to 3′ by convention."
-          value={result.sequence}
-          copyLabel="Copy Sequence"
-        />
-        <SequenceBlock
-          id="complement"
-          title="Complement"
-          orientation="3′→5′"
-          explanation="Paired base-by-base with the input, in input order; read 3′ to 5′."
-          value={result.complement}
-          copyLabel="Copy Complement"
-        />
-        <SequenceBlock
-          id="reverse-complement"
-          title="Reverse complement"
-          orientation="5′→3′"
-          explanation="The opposite strand written in the standard 5′ to 3′ direction."
-          value={result.reverse_complement}
-          copyLabel="Copy Reverse Complement"
-        />
-      </section>
+          <SequenceBlock
+            id="normalized"
+            title="Normalized sequence"
+            orientation="5′→3′"
+            explanation="Uppercase input as analyzed, read 5′ to 3′ by convention."
+            value={result.sequence}
+            copyLabel="Copy Sequence"
+          />
+          <SequenceBlock
+            id="complement"
+            title="Complement"
+            orientation="3′→5′"
+            explanation="Paired base-by-base with the input, in input order; read 3′ to 5′."
+            value={result.complement}
+            copyLabel="Copy Complement"
+          />
+          <SequenceBlock
+            id="reverse-complement"
+            title="Reverse complement"
+            orientation="5′→3′"
+            explanation="The opposite strand written in the standard 5′ to 3′ direction."
+            value={result.reverse_complement}
+            copyLabel="Copy Reverse Complement"
+          />
+        </section>
+      </div>
+      <Provenance outcome={outcome} />
     </div>
   );
 }
@@ -427,7 +449,7 @@ function Scope() {
             label="Copy API Commands"
             successMessage="API commands copied."
           />
-          <pre>
+          <pre tabIndex={0} role="region" aria-label="Local API startup commands">
             <code>{SERVER_COMMANDS}</code>
           </pre>
         </div>
@@ -442,7 +464,7 @@ function Scope() {
             label="Copy Studio Commands"
             successMessage="Studio commands copied."
           />
-          <pre>
+          <pre tabIndex={0} role="region" aria-label="Studio startup commands">
             <code>{STUDIO_COMMANDS}</code>
           </pre>
         </div>
@@ -675,6 +697,7 @@ export default function GenomeLab() {
       <section className="panel analysis-form" aria-labelledby="input-title">
         <div className="panel-heading">
           <div>
+            <p className="eyebrow">01 / Prepare your sequence</p>
             <h2 id="input-title">Sequence input</h2>
             <p>One sequence per analysis · nothing is sent until you select Analyze</p>
           </div>
@@ -790,7 +813,7 @@ export default function GenomeLab() {
               ref={textareaRef}
               className="sequence-input"
               value={text}
-              rows={mode === "dna" ? 5 : 8}
+              rows={mode === "dna" ? 4 : 6}
               readOnly={loading}
               spellCheck={false}
               autoComplete="off"
